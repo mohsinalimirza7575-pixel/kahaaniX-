@@ -1,57 +1,421 @@
-<!DOCTYPE html>
-<html lang="ur">
+<!doctype html>
+<html lang="ur" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>KahaaniX</title>
-<style>
-body{font-family:Arial;background:#0f0f0f;color:white;margin:0}
-header{background:#000;padding:15px;display:flex;gap:10px;align-items:center;position:sticky;top:0}
-.logo{font-size:22px;font-weight:bold;color:red}
-.search{flex:1;padding:8px;border-radius:20px;border:none}
-nav{display:flex;gap:8px;padding:10px;background:#000;overflow:auto}
-nav button{background:#272727;color:white;border:none;padding:8px 15px;border-radius:20px;white-space:nowrap}
-nav button.active{background:white;color:black}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:15px;padding:15px}
-.card{background:#1a1a1a;border-radius:10px;overflow:hidden}
-.card img{width:100%;height:150px;object-fit:cover}
-.card div{padding:10px}
-.shorts{height:350px !important}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f0f0f">
+  <title>KahaaniX — ویڈیوز دیکھیں اور شیئر کریں</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0f0f0f;--surface:#181818;--surface2:#272727;--text:#f1f1f1;--muted:#aaa;--accent:#ff0033;--line:#303030}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Noto Naskh Arabic",sans-serif}
+    button,input,textarea,select{font:inherit}
+    button{color:inherit;cursor:pointer}
+    .topbar{height:64px;position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:18px;padding:0 24px;background:var(--bg)}
+    .icon-button{width:42px;height:42px;border:0;border-radius:50%;background:transparent;font-size:21px}
+    .icon-button:hover,.quiet:hover{background:var(--surface2)}
+    .brand{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:20px;font-weight:700}
+    .brand-mark{display:grid;place-items:center;width:34px;height:25px;border-radius:8px;background:var(--accent);color:white;font-size:16px}
+    .searchbar{display:flex;max-width:660px;width:100%;margin:auto}
+    .searchbar input{flex:1;min-width:0;height:40px;padding:0 18px;border:1px solid #383838;border-radius:0 24px 24px 0;background:#121212;color:var(--text);outline:none}
+    .searchbar input:focus{border-color:#3e75b5}
+    .searchbar button{width:64px;border:1px solid #383838;border-right:0;border-radius:24px 0 0 24px;background:var(--surface2);font-size:19px}
+    .top-actions{display:flex;align-items:center;gap:8px;white-space:nowrap}
+    .pill{border:0;border-radius:22px;padding:10px 17px;background:var(--surface2)}
+    .pill.primary{background:#f1f1f1;color:#111;font-weight:700}
+    .pill.red{background:var(--accent);color:white}
+    .avatar{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:#7454bd;color:#fff;font-weight:700}
+    .layout{display:flex;min-height:calc(100vh - 64px)}
+    aside{position:fixed;top:64px;right:0;bottom:0;width:230px;padding:15px 13px;overflow:auto;background:var(--bg)}
+    .side-item{display:flex;align-items:center;gap:20px;width:100%;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:transparent;text-align:right;font-size:15px}
+    .side-item:hover,.side-item.active{background:var(--surface2)}
+    .side-icon{width:24px;text-align:center;font-size:19px}
+    .side-divider{height:1px;margin:12px 0;background:var(--line)}
+    .side-note{padding:10px 15px;color:var(--muted);font-size:13px;line-height:1.7}
+    main{width:calc(100% - 230px);margin-right:230px;min-width:0}
+    .layout:has(aside.collapsed) aside{width:76px;padding:12px 8px}
+    .layout:has(aside.collapsed) .side-item{justify-content:center;padding:0}
+    .layout:has(aside.collapsed) .side-label,.layout:has(aside.collapsed) .side-divider,.layout:has(aside.collapsed) .side-note{display:none}
+    .layout:has(aside.collapsed) main{width:calc(100% - 76px);margin-right:76px}
+    .chips{position:sticky;top:64px;z-index:3;display:flex;gap:10px;overflow:auto;padding:12px 20px;background:var(--bg);scrollbar-width:none}
+    .chips::-webkit-scrollbar{display:none}
+    .chip{flex:none;padding:8px 14px;border:0;border-radius:9px;background:var(--surface2);white-space:nowrap}
+    .chip.active{background:#f1f1f1;color:#111}
+    .feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:28px 17px;padding:18px 22px 48px}
+    .video-card{min-width:0;cursor:pointer}
+    .thumb{position:relative;display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;border-radius:13px;background:linear-gradient(135deg,#47204c,#171c45 55%,#161616)}
+    .thumb.short{aspect-ratio:9/14}
+    .thumb-icon{font-size:52px;opacity:.86}
+    .thumb.short .thumb-icon{font-size:44px}
+    .duration{position:absolute;bottom:9px;left:9px;border-radius:4px;padding:3px 6px;background:#000b;font-size:12px}
+    .video-info{display:flex;gap:12px;padding-top:12px}
+    .channel-avatar{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#3e697b;font-weight:700}
+    .video-title{margin:0 0 7px;font-size:16px;line-height:1.45}
+    .video-meta{color:var(--muted);font-size:13px;line-height:1.7}
+    .empty{grid-column:1/-1;padding:80px 20px;text-align:center;color:var(--muted);line-height:1.9}
+    .empty strong{display:block;color:var(--text);font-size:20px}
+    dialog{width:min(580px,calc(100% - 28px));max-height:90vh;padding:0;overflow:auto;border:1px solid var(--line);border-radius:16px;background:#1b1b1b;color:var(--text)}
+    dialog::backdrop{background:#000b}
+    .dialog-head{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--line)}
+    .dialog-head h2{margin:0;font-size:20px}
+    .dialog-body{padding:22px}
+    .field{display:grid;gap:8px;margin-bottom:16px}
+    .field input,.field textarea,.field select,.comment-input{width:100%;padding:12px;border:1px solid #414141;border-radius:8px;background:#111;color:var(--text)}
+    .field textarea{min-height:100px;resize:vertical}
+    .field small,.hint{color:var(--muted);font-size:13px}
+    .form-error{min-height:22px;color:#ff7272}
+    .player{width:100%;max-height:60vh;background:#000}
+    .watch-title{margin:14px 0 7px;font-size:21px}
+    .watch-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .watch-row .push{flex:1}
+    .watch-description{white-space:pre-wrap;color:#ddd;line-height:1.6}
+    .comment-list{display:grid;gap:16px;margin-top:18px}
+    .comment{display:flex;gap:10px;line-height:1.5}
+    .comment p{margin:0}
+    .comment small{color:var(--muted)}
+    .comment-form{display:flex;gap:8px;margin-top:16px}
+    .comment-input{flex:1;min-width:0}
+    .toast{position:fixed;bottom:22px;left:50%;z-index:10;transform:translateX(-50%);padding:12px 18px;border-radius:8px;background:#333;box-shadow:0 4px 20px #0008}
+    .toast[hidden]{display:none}
+    @media(max-width:850px){aside{width:76px;padding:12px 8px}.side-item{justify-content:center;padding:0}.side-label,.side-divider,.side-note{display:none}.side-icon{font-size:21px}main{width:calc(100% - 76px);margin-right:76px}.topbar{padding:0 12px;gap:8px}.feed{grid-template-columns:repeat(auto-fill,minmax(235px,1fr));padding:14px}}
+    @media(max-width:580px){.topbar{height:56px;padding:0 8px;gap:5px}.brand{font-size:0}.brand-mark{font-size:16px}.topbar .icon-button{width:36px}.searchbar{margin:0 4px}.searchbar input{height:36px;padding:0 10px}.searchbar button{width:43px}.top-actions .pill{padding:8px 10px;font-size:13px}.top-actions{gap:4px}aside{top:56px;width:60px}.side-item{min-height:48px}main{width:calc(100% - 60px);margin-right:60px}.chips{top:56px;padding:10px}.feed{grid-template-columns:1fr;gap:22px;padding:12px}.thumb{border-radius:10px}.watch-row .push{display:none}}
+  </style>
 </head>
 <body>
+  <header class="topbar">
+    <button class="icon-button" aria-label="مینو" onclick="toggleSidebar()">☰</button>
+    <div class="brand"><span class="brand-mark">▶</span><span>KahaaniX</span></div>
+    <form class="searchbar" id="search-form">
+      <input id="search-input" type="search" placeholder="ویڈیوز تلاش کریں" aria-label="تلاش">
+      <button aria-label="تلاش">⌕</button>
+    </form>
+    <div class="top-actions">
+      <button class="pill" id="upload-open" onclick="openUpload()">＋ ویڈیو اپ لوڈ</button>
+      <button class="pill primary" id="account-button" onclick="openAuth()">سائن اِن</button>
+    </div>
+  </header>
+  <div class="layout">
+    <aside id="sidebar">
+      <button class="side-item active" data-category="all"><span class="side-icon">⌂</span><span class="side-label">ہوم</span></button>
+      <button class="side-item" data-category="shorts"><span class="side-icon">▣</span><span class="side-label">شارٹس</span></button>
+      <button class="side-item" data-category="subscriptions"><span class="side-icon">▤</span><span class="side-label">سبسکرپشنز</span></button>
+      <div class="side-divider"></div>
+      <button class="side-item" id="channel-link"><span class="side-icon">◉</span><span class="side-label">آپ کا چینل</span></button>
+      <button class="side-item" data-category="videos"><span class="side-icon">◷</span><span class="side-label">تمام ویڈیوز</span></button>
+      <div class="side-divider"></div>
+      <div class="side-note">KahaaniX پر اپنی کہانیاں، ویڈیوز اور شارٹس شیئر کریں۔</div>
+    </aside>
+    <main>
+      <nav class="chips" aria-label="ویڈیو کی قسم">
+        <button class="chip active" data-category="all">سب</button>
+        <button class="chip" data-category="videos">ویڈیوز</button>
+        <button class="chip" data-category="shorts">شارٹس</button>
+        <button class="chip" data-category="subscriptions">سبسکرپشنز</button>
+        <button class="chip" data-category="live" title="لائیو نشریات فی الحال دستیاب نہیں">لائیو</button>
+      </nav>
+      <section class="feed" id="feed" aria-live="polite"></section>
+    </main>
+  </div>
 
-<header>
-<div class="logo">KahaaniX</div>
-<input class="search" placeholder="Search...">
-<button>Login</button>
-</header>
+  <dialog id="auth-dialog">
+    <div class="dialog-head"><h2 id="auth-title">KahaaniX میں سائن اِن</h2><button class="icon-button" onclick="closeDialog('auth-dialog')">×</button></div>
+    <div class="dialog-body">
+      <form id="auth-form">
+        <label class="field"><span>یوزر نیم</span><input name="username" minlength="3" maxlength="30" autocomplete="username" required></label>
+        <label class="field"><span>پاس ورڈ</span><input name="password" type="password" minlength="8" maxlength="256" autocomplete="current-password" required></label>
+        <p class="form-error" id="auth-error"></p>
+        <button class="pill primary" id="auth-submit" type="submit">سائن اِن</button>
+        <button class="pill" type="button" id="auth-switch">نیا اکاؤنٹ بنائیں</button>
+      </form>
+    </div>
+  </dialog>
 
-<nav>
-<button class="active" onclick="show('all',this)">Home</button>
-<button onclick="show('shorts',this)">Shorts</button>
-<button onclick="show('videos',this)">Videos</button>
-<button onclick="show('live',this)">Live</button>
-<button onclick="show('subs',this)">Subscriptions</button>
-</nav>
+  <dialog id="upload-dialog">
+    <div class="dialog-head"><h2>اپنی ویڈیو اپ لوڈ کریں</h2><button class="icon-button" onclick="closeDialog('upload-dialog')">×</button></div>
+    <div class="dialog-body">
+      <form id="upload-form">
+        <label class="field"><span>عنوان</span><input name="title" maxlength="120" required></label>
+        <label class="field"><span>تفصیل</span><textarea name="description" maxlength="5000"></textarea></label>
+        <label class="field"><span>قسم</span><select name="category"><option value="videos">ویڈیو</option><option value="shorts">شارٹ</option></select></label>
+        <label class="field"><span>ویڈیو فائل</span><input name="video" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" required><small>MP4، WebM یا MOV — زیادہ سے زیادہ 100 MB</small></label>
+        <p class="form-error" id="upload-error"></p>
+        <button class="pill red" type="submit">اپ لوڈ کریں</button>
+      </form>
+    </div>
+  </dialog>
 
-<div class="grid" id="grid">
-<div class="card videos"><img src="https://picsum.photos/400/200?1"><div><b>Meri Pehli Kahaani</b><br>1.2K views</div></div>
-<div class="card shorts"><img class="shorts" src="https://picsum.photos/400/600?2"><div><b>Shorts - Funny Moment</b><br>5K views</div></div>
-<div class="card videos"><img src="https://picsum.photos/400/200?3"><div><b>Dosti Ki Kahaani</b><br>800 views</div></div>
-<div class="card live"><img src="https://picsum.photos/400/200?4"><div><b>🔴 LIVE - Baat Cheet</b><br>120 watching</div></div>
-<div class="card subs"><img src="https://picsum.photos/400/200?5"><div><b>Subscribed Channel Video</b><br>2K views</div></div>
-</div>
+  <dialog id="watch-dialog">
+    <div class="dialog-body" id="watch-content"></div>
+  </dialog>
+  <dialog id="channel-dialog">
+    <div class="dialog-head"><h2>چینل</h2><button class="icon-button" onclick="closeDialog('channel-dialog')">×</button></div>
+    <div class="dialog-body" id="channel-content"></div>
+  </dialog>
+  <div class="toast" id="toast" hidden></div>
 
-<script>
-function show(type,btn){
-document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
-btn.classList.add('active');
-document.querySelectorAll('.card').forEach(c=>{
-if(type=='all') c.style.display='block';
-else c.style.display = c.classList.contains(type) ? 'block' : 'none';
-});
-}
-</script>
+  <script>
+    const feed = document.querySelector("#feed");
+    const dialogs = ["auth-dialog", "upload-dialog", "watch-dialog", "channel-dialog"];
+    let activeCategory = "all";
+    let signedInUser = null;
+    let authMode = "login";
+    let currentVideo = null;
+    let toastTimer;
+
+    async function api(path, options = {}) {
+      const response = await fetch(path, {credentials: "same-origin", ...options});
+      const data = response.status === 204 ? {} : await response.json();
+      if (!response.ok) throw new Error(data.error || "درخواست مکمل نہیں ہو سکی۔");
+      return data;
+    }
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+    }
+    function number(value) {
+      return new Intl.NumberFormat("ur").format(value || 0);
+    }
+    function date(value) {
+      return new Intl.DateTimeFormat("ur", {dateStyle:"medium"}).format(new Date(value * 1000));
+    }
+    function showToast(message) {
+      const toast = document.querySelector("#toast");
+      toast.textContent = message;
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.hidden = true; }, 2800);
+    }
+    function closeDialog(id) { document.getElementById(id).close(); }
+    function avatar(name) {
+      const initial = [...(name || "?")][0] || "?";
+      return `<span class="channel-avatar">${esc(initial)}</span>`;
+    }
+    function setAccount(user) {
+      signedInUser = user;
+      const button = document.querySelector("#account-button");
+      if (user) {
+        button.textContent = `◉ ${user.username}`;
+        button.classList.remove("primary");
+        button.onclick = openAccountMenu;
+      } else {
+        button.textContent = "سائن اِن";
+        button.classList.add("primary");
+        button.onclick = openAuth;
+      }
+    }
+    function openAccountMenu() {
+      if (confirm("کیا آپ سائن آؤٹ کرنا چاہتے ہیں؟")) {
+        api("/api/logout", {method:"POST"}).then(() => {
+          setAccount(null);
+          showToast("آپ سائن آؤٹ ہو گئے ہیں۔");
+          loadVideos();
+        }).catch(error => showToast(error.message));
+      }
+    }
+    function openAuth() {
+      authMode = "login";
+      updateAuthLabels();
+      document.querySelector("#auth-error").textContent = "";
+      document.querySelector("#auth-dialog").showModal();
+    }
+    function updateAuthLabels() {
+      const signup = authMode === "signup";
+      document.querySelector("#auth-title").textContent = signup ? "نیا اکاؤنٹ بنائیں" : "KahaaniX میں سائن اِن";
+      document.querySelector("#auth-submit").textContent = signup ? "اکاؤنٹ بنائیں" : "سائن اِن";
+      document.querySelector("#auth-switch").textContent = signup ? "پہلے سے اکاؤنٹ ہے؟ سائن اِن" : "نیا اکاؤنٹ بنائیں";
+      document.querySelector('[name="password"]').autocomplete = signup ? "new-password" : "current-password";
+    }
+    document.querySelector("#auth-switch").addEventListener("click", () => {
+      authMode = authMode === "login" ? "signup" : "login";
+      updateAuthLabels();
+      document.querySelector("#auth-error").textContent = "";
+    });
+    document.querySelector("#auth-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      try {
+        const result = await api(`/api/${authMode}`, {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({username:form.get("username"), password:form.get("password")})
+        });
+        setAccount(result.user);
+        closeDialog("auth-dialog");
+        event.currentTarget.reset();
+        showToast(authMode === "signup" ? "آپ کا اکاؤنٹ بن گیا۔" : "آپ سائن اِن ہو گئے ہیں۔");
+        if (activeCategory === "subscriptions") loadVideos("subscriptions");
+      } catch (error) {
+        document.querySelector("#auth-error").textContent = error.message;
+      }
+    });
+    function openUpload() {
+      if (!signedInUser) { openAuth(); return; }
+      document.querySelector("#upload-error").textContent = "";
+      document.querySelector("#upload-dialog").showModal();
+    }
+    document.querySelector("#upload-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const file = form.get("video");
+      if (!file || file.size > 100 * 1024 * 1024) {
+        document.querySelector("#upload-error").textContent = "فائل 100 MB سے کم ہونی چاہیے۔";
+        return;
+      }
+      const submit = event.currentTarget.querySelector('[type="submit"]');
+      submit.disabled = true;
+      submit.textContent = "اپ لوڈ ہو رہی ہے…";
+      try {
+        await api("/api/videos", {method:"POST", body:form});
+        closeDialog("upload-dialog");
+        event.currentTarget.reset();
+        showToast("آپ کی ویڈیو اپ لوڈ ہو گئی۔");
+        await loadVideos(activeCategory);
+      } catch (error) {
+        document.querySelector("#upload-error").textContent = error.message;
+      } finally {
+        submit.disabled = false;
+        submit.textContent = "اپ لوڈ کریں";
+      }
+    });
+    function renderVideos(videos) {
+      if (!videos.length) {
+        const title = activeCategory === "subscriptions" ? "ابھی کوئی سبسکرپشن نہیں" : "ابھی کوئی ویڈیو موجود نہیں";
+        const message = activeCategory === "subscriptions"
+          ? "چینل سبسکرائب کریں تو ان کی نئی ویڈیوز یہاں دکھائی دیں گی۔"
+          : "پہلی ویڈیو اپ لوڈ کریں اور اپنی کہانی شیئر کریں۔";
+        feed.innerHTML = `<div class="empty"><strong>${title}</strong>${message}<br><button class="pill red" onclick="openUpload()">ویڈیو اپ لوڈ کریں</button></div>`;
+        return;
+      }
+      feed.innerHTML = videos.map(video => `
+        <article class="video-card" tabindex="0" role="button" aria-label="${esc(video.title)}" data-watch="${esc(video.id)}">
+          <div class="thumb ${video.category === "shorts" ? "short" : ""}">
+            <span class="thumb-icon">▶</span><span class="duration">${video.category === "shorts" ? "شارٹ" : "ویڈیو"}</span>
+          </div>
+          <div class="video-info">${avatar(video.channel)}
+            <div><h2 class="video-title">${esc(video.title)}</h2>
+              <div class="video-meta">${esc(video.channel)}<br>${number(video.views)} ویوز · ${date(video.created_at)}</div>
+            </div>
+          </div>
+        </article>`).join("");
+      feed.querySelectorAll("[data-watch]").forEach(card => {
+        card.addEventListener("click", () => openVideo(card.dataset.watch));
+        card.addEventListener("keydown", event => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openVideo(card.dataset.watch); }
+        });
+      });
+    }
+    async function loadVideos(category = activeCategory, query = "") {
+      activeCategory = category;
+      document.querySelectorAll("[data-category]").forEach(button => button.classList.toggle("active", button.dataset.category === category));
+      if (category === "live") {
+        feed.innerHTML = `<div class="empty"><strong>لائیو نشریات</strong>لائیو ویڈیو کے لیے streaming/signaling سروس اور سرور کنفیگریشن درکار ہے۔<br>یہ آپ کے streaming provider کو جوڑنے کے بعد دستیاب ہوگی۔</div>`;
+        return;
+      }
+      feed.innerHTML = `<div class="empty">ویڈیوز لوڈ ہو رہی ہیں…</div>`;
+      try {
+        const params = new URLSearchParams();
+        if (["videos", "shorts"].includes(category)) params.set("category", category);
+        if (category === "subscriptions") params.set("subscriptions", "1");
+        if (query) params.set("q", query);
+        const result = await api(`/api/videos?${params}`);
+        renderVideos(result.videos);
+      } catch (error) {
+        feed.innerHTML = `<div class="empty"><strong>ویڈیوز لوڈ نہیں ہو سکیں</strong>${esc(error.message)}<br><button class="pill" onclick="loadVideos()">دوبارہ کوشش کریں</button></div>`;
+      }
+    }
+    async function openVideo(id) {
+      try {
+        const result = await api(`/api/videos/${encodeURIComponent(id)}`);
+        currentVideo = result.video;
+        renderWatch();
+        document.querySelector("#watch-dialog").showModal();
+      } catch (error) { showToast(error.message); }
+    }
+    function renderWatch() {
+      const video = currentVideo;
+      const actions = signedInUser
+        ? `<button class="pill ${video.liked ? "red" : ""}" id="like-button">♥ ${number(video.likes)}</button>
+           ${video.owner_id !== signedInUser.id ? `<button class="pill ${video.subscribed ? "red" : ""}" id="subscribe-button">${video.subscribed ? "سبسکرائبڈ" : "سبسکرائب"} · ${number(video.subscribers)}</button>` : ""}`
+        : `<button class="pill" onclick="openAuth()">♥ ${number(video.likes)} · پسند کرنے کے لیے سائن اِن</button>`;
+      const comments = video.comments_list.map(comment => `<div class="comment">${avatar(comment.username)}<p><b>${esc(comment.username)}</b><br>${esc(comment.text)}<br><small>${date(comment.created_at)}</small></p></div>`).join("");
+      document.querySelector("#watch-content").innerHTML = `
+        <div style="display:flex;justify-content:flex-end"><button class="icon-button" onclick="closeDialog('watch-dialog')">×</button></div>
+        <video class="player" src="/media/${esc(video.id)}" controls playsinline preload="metadata"></video>
+        <h2 class="watch-title">${esc(video.title)}</h2>
+        <div class="watch-row">${avatar(video.channel)}<button class="quiet" style="border:0;background:transparent" id="channel-open"><b>${esc(video.channel)}</b><br><span class="video-meta">${number(video.subscribers)} سبسکرائبرز</span></button><span class="push"></span>${actions}</div>
+        <p class="watch-description">${esc(video.description || "اس ویڈیو کی کوئی تفصیل نہیں۔")}</p>
+        <hr style="border-color:var(--line)"><h3>تبصرے (${number(video.comments)})</h3>
+        ${signedInUser ? `<form class="comment-form" id="comment-form"><input class="comment-input" name="text" maxlength="2000" placeholder="تبصرہ لکھیں…" required><button class="pill primary">تبصرہ</button></form>` : `<button class="pill" onclick="openAuth()">تبصرہ کرنے کے لیے سائن اِن کریں</button>`}
+        <div class="comment-list">${comments || '<span class="video-meta">ابھی کوئی تبصرہ نہیں۔</span>'}</div>`;
+      document.querySelector("#channel-open").addEventListener("click", () => openChannel(video.owner_id));
+      document.querySelector("#like-button")?.addEventListener("click", toggleLike);
+      document.querySelector("#subscribe-button")?.addEventListener("click", toggleSubscribe);
+      document.querySelector("#comment-form")?.addEventListener("submit", submitComment);
+    }
+    async function toggleLike() {
+      try {
+        const result = await api(`/api/videos/${currentVideo.id}/like`, {method:"POST"});
+        currentVideo.liked = result.liked;
+        currentVideo.likes = result.likes;
+        renderWatch();
+      } catch (error) { showToast(error.message); }
+    }
+    async function toggleSubscribe() {
+      try {
+        const result = await api(`/api/channels/${currentVideo.owner_id}/subscribe`, {method:"POST"});
+        currentVideo.subscribed = result.subscribed;
+        currentVideo.subscribers = result.subscribers;
+        renderWatch();
+      } catch (error) { showToast(error.message); }
+    }
+    async function submitComment(event) {
+      event.preventDefault();
+      const text = new FormData(event.currentTarget).get("text");
+      try {
+        await api(`/api/videos/${currentVideo.id}/comments`, {
+          method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({text})
+        });
+        const refreshed = await api(`/api/videos/${currentVideo.id}`);
+        currentVideo = refreshed.video;
+        renderWatch();
+      } catch (error) { showToast(error.message); }
+    }
+    async function openChannel(id) {
+      try {
+        const result = await api(`/api/channels/${encodeURIComponent(id)}`);
+        const channel = result.channel;
+        document.querySelector("#channel-content").innerHTML = `
+          <div style="display:flex;align-items:center;gap:14px">${avatar(channel.username)}<div><h2>${esc(channel.username)}</h2><div class="video-meta">${number(channel.subscribers)} سبسکرائبرز · ${channel.videos.length} ویڈیوز</div></div></div>
+          ${channel.id !== signedInUser?.id ? `<button class="pill ${channel.subscribed ? "" : "red"}" id="channel-subscribe" style="margin-top:16px">${channel.subscribed ? "سبسکرائبڈ" : "سبسکرائب کریں"}</button>` : ""}
+          <hr style="border-color:var(--line);margin:20px 0"><div class="comment-list">${channel.videos.map(item => `<button class="side-item" data-channel-video="${esc(item.id)}">${esc(item.title)} · ${number(item.views)} ویوز</button>`).join("") || "اس چینل نے ابھی کوئی ویڈیو اپ لوڈ نہیں کی۔"}</div>`;
+        document.querySelector("#channel-subscribe")?.addEventListener("click", async () => {
+          try { await api(`/api/channels/${channel.id}/subscribe`, {method:"POST"}); closeDialog("channel-dialog"); openChannel(channel.id); }
+          catch (error) { showToast(error.message); }
+        });
+        document.querySelectorAll("[data-channel-video]").forEach(button => button.addEventListener("click", () => {
+          closeDialog("channel-dialog");
+          openVideo(button.dataset.channelVideo);
+        }));
+        document.querySelector("#channel-dialog").showModal();
+      } catch (error) { showToast(error.message); }
+    }
+    document.querySelector("#search-form").addEventListener("submit", event => {
+      event.preventDefault();
+      loadVideos(activeCategory, document.querySelector("#search-input").value.trim());
+    });
+    document.querySelectorAll("[data-category]").forEach(button => button.addEventListener("click", () => {
+      if (button.dataset.category === "subscriptions" && !signedInUser) { openAuth(); return; }
+      loadVideos(button.dataset.category);
+    }));
+    document.querySelector("#channel-link").addEventListener("click", () => {
+      if (!signedInUser) { openAuth(); return; }
+      openChannel(signedInUser.id);
+    });
+    function toggleSidebar() { document.querySelector("#sidebar").classList.toggle("collapsed"); }
+    for (const id of dialogs) {
+      document.getElementById(id).addEventListener("click", event => {
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      });
+    }
+    api("/api/me").then(result => setAccount(result.user)).catch(() => setAccount(null)).finally(() => loadVideos());
+  </script>
 </body>
 </html>
