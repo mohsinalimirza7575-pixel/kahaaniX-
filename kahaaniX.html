@@ -24,6 +24,8 @@
     .pill{border:0;border-radius:22px;padding:10px 17px;background:var(--surface2)}
     .pill.primary{background:#f1f1f1;color:#111;font-weight:700}
     .pill.red{background:var(--accent);color:white}
+    .google-signin{display:block;width:100%;margin-bottom:14px;border:1px solid #555;background:#fff;color:#222;text-align:center;font-weight:700}
+    .google-signin:disabled{opacity:.55;cursor:not-allowed}
     .avatar{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:#7454bd;color:#fff;font-weight:700}
     .layout{display:flex;min-height:calc(100vh - 64px)}
     aside{position:fixed;top:64px;right:0;bottom:0;width:230px;padding:15px 13px;overflow:auto;background:var(--bg)}
@@ -120,6 +122,9 @@
   <dialog id="auth-dialog">
     <div class="dialog-head"><h2 id="auth-title">KahaaniX میں سائن اِن</h2><button class="icon-button" onclick="closeDialog('auth-dialog')">×</button></div>
     <div class="dialog-body">
+      <button class="pill google-signin" id="google-signin" type="button" disabled onclick="location.href='/auth/google/start'">Google سے سائن اِن کریں</button>
+      <p class="hint" id="google-auth-note">Google سائن اِن کی دستیابی چیک ہو رہی ہے۔</p>
+      <div class="video-meta" style="text-align:center;margin:14px 0">یا یوزر نیم سے سائن اِن کریں</div>
       <form id="auth-form">
         <label class="field"><span>یوزر نیم</span><input name="username" minlength="3" maxlength="30" autocomplete="username" required></label>
         <label class="field"><span>پاس ورڈ</span><input name="password" type="password" minlength="8" maxlength="256" autocomplete="current-password" required></label>
@@ -167,6 +172,20 @@
       const data = response.status === 204 ? {} : await response.json();
       if (!response.ok) throw new Error(data.error || "درخواست مکمل نہیں ہو سکی۔");
       return data;
+    }
+    async function configureGoogleAuth() {
+      const button = document.querySelector("#google-signin");
+      const note = document.querySelector("#google-auth-note");
+      try {
+        const config = await api("/api/auth/config");
+        button.disabled = !config.google_auth_enabled;
+        note.textContent = config.google_auth_enabled
+          ? "اپنے Google اکاؤنٹ سے محفوظ طریقے سے جاری رکھیں۔"
+          : "Google سائن اِن فعال کرنے کے لیے سرور پر Google OAuth credentials درکار ہیں۔";
+      } catch {
+        button.disabled = true;
+        note.textContent = "Google سائن اِن کی ترتیبات حاصل نہیں ہو سکیں۔";
+      }
     }
     function esc(value) {
       return String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -340,6 +359,7 @@
         <div style="display:flex;justify-content:flex-end"><button class="icon-button" onclick="closeDialog('watch-dialog')">×</button></div>
         <video class="player" src="/media/${esc(video.id)}" controls playsinline preload="metadata"></video>
         <h2 class="watch-title">${esc(video.title)}</h2>
+        <div class="video-meta">${number(video.views)} ویوز · ${date(video.created_at)}</div>
         <div class="watch-row">${avatar(video.channel)}<button class="quiet" style="border:0;background:transparent" id="channel-open"><b>${esc(video.channel)}</b><br><span class="video-meta">${number(video.subscribers)} سبسکرائبرز</span></button><span class="push"></span>${actions}</div>
         <p class="watch-description">${esc(video.description || "اس ویڈیو کی کوئی تفصیل نہیں۔")}</p>
         <hr style="border-color:var(--line)"><h3>تبصرے (${number(video.comments)})</h3>
@@ -415,6 +435,21 @@
         if (event.target === event.currentTarget) event.currentTarget.close();
       });
     }
+    const authResult = new URLSearchParams(location.search);
+    if (authResult.has("auth")) {
+      showToast("آپ Google کے ذریعے سائن اِن ہو گئے ہیں۔");
+      history.replaceState(null, "", location.pathname);
+    } else if (authResult.has("auth_error")) {
+      const messages = {
+        google_not_configured: "Google سائن اِن ابھی سرور پر ترتیب نہیں دیا گیا۔",
+        cancelled: "Google سائن اِن منسوخ کر دیا گیا۔",
+        oauth_failed: "Google سائن اِن کی تصدیق ناکام ہوئی۔ دوبارہ کوشش کریں۔",
+        google_failed: "Google سے سائن اِن نہیں ہو سکا۔ دوبارہ کوشش کریں۔"
+      };
+      showToast(messages[authResult.get("auth_error")] || "سائن اِن مکمل نہیں ہو سکا۔");
+      history.replaceState(null, "", location.pathname);
+    }
+    configureGoogleAuth();
     api("/api/me").then(result => setAccount(result.user)).catch(() => setAccount(null)).finally(() => loadVideos());
   </script>
 </body>
