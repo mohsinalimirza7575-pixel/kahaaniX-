@@ -15,13 +15,18 @@ from email import policy
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, urlencode, unquote, urlparse
+from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parent
 DATABASE = Path(os.environ.get("KAHAANIX_DATABASE", ROOT / "kahaanix.db"))
 UPLOAD_DIR = Path(os.environ.get("KAHAANIX_UPLOAD_DIR", ROOT / "uploads"))
 PORT = int(os.environ.get("PORT", "8000"))
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_REDIRECT_URI = os.environ.get("GOOGLE_REDIRECT_URI", "")
+GOOGLE_AUTH_ENABLED = all((GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI))
 MAX_UPLOAD = 100 * 1024 * 1024
 SESSION_AGE = 30 * 24 * 60 * 60
 PASSWORD_ROUNDS = 260_000
@@ -54,6 +59,8 @@ def initialize():
                 id TEXT PRIMARY KEY,
                 username TEXT NOT NULL COLLATE NOCASE UNIQUE,
                 password_hash TEXT NOT NULL,
+                google_sub TEXT,
+                email TEXT,
                 created_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS sessions (
@@ -93,6 +100,15 @@ def initialize():
             CREATE INDEX IF NOT EXISTS videos_created_idx ON videos(created_at DESC);
             CREATE INDEX IF NOT EXISTS comments_video_idx ON comments(video_id, created_at);
             """
+        )
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
+        if "google_sub" not in columns:
+            db.execute("ALTER TABLE users ADD COLUMN google_sub TEXT")
+        if "email" not in columns:
+            db.execute("ALTER TABLE users ADD COLUMN email TEXT")
+        db.execute(
+            """CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_idx
+               ON users(google_sub) WHERE google_sub IS NOT NULL"""
         )
 
 
@@ -160,6 +176,166 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_redirect(self, location, cookies=()):
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Cache-Control", "no-store")
+        for cookie in cookies:
+            self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+
+    def google_state_cookie(self, state, max_age=600):
+        secure = " Secure;" if GOOGLE_REDIRECT_URI.startswith("https://") else ""
+        return (
+            f"kahaani_oauth_state={state}; HttpOnly; SameSite=Lax; Path=/;"
+            f" Max-Age={max_age};{secure}"
+        )
+
+    def clear_google_state_cookie(self):
+        secure = " Secure;" if GOOGLE_REDIRECT_URI.startswith("https://") else ""
+        return f"kahaani_oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0;{secure}"
+
+    def google_auth_start(self):
+        if not GOOGLE_AUTH_ENABLED:
+            self.send_redirect("/?auth_error=google_not_configured")
+            return
+        state = secrets.token_urlsafe(32)
+        params = urlencode(
+            {
+                "client_id": GOOGLE_CLIENT_ID,
+                "redirect_uri": GOOGLE_REDIRECT_URI,
+                "response_type": "code",
+                "scope": "openid email profile",
+                "state": state,
+                "prompt": "select_account",
+            }
+        )
+        self.send_redirect(
+            f"https://accounts.google.com/o/oauth2/v2/auth?{params}",
+            (self.google_state_cookie(state),),
+        )
+
+    def google_auth_callback(self, params):
+        cookies = self.headers.get("Cookie", "").split(";")
+        cookie_state = next(
+            (
+                part.strip()[len("kahaani_oauth_state="):]
+                for part in cookies
+                if part.strip().startswith("kahaani_oauth_state=")
+            ),
+            "",
+        )
+        received_state = params.get("state", [""])[0]
+        clear_cookie = self.clear_google_state_cookie()
+        if not cookie_state or not received_state or not hmac.compare_digest(
+            cookie_state, received_state
+        ):
+            self.send_redirect("/?auth_error=oauth_failed", (clear_cookie,))
+            return
+        if params.get("error"):
+            self.send_redirect("/?auth_error=cancelled", (clear_cookie,))
+            return
+        code = params.get("code", [""])[0]
+        if not code or not GOOGLE_AUTH_ENABLED:
+            self.send_redirect("/?auth_error=google_not_configured", (clear_cookie,))
+            return
+        try:
+            identity = self.fetch_google_identity(code)
+            if (
+                not isinstance(identity, dict)
+                or not identity.get("sub")
+                or not identity.get("email")
+                or identity.get("email_verified") is not True
+            ):
+                raise ValueError("Google did not return a verified email.")
+            with connect() as db:
+                user_id = self.get_or_create_google_user(db, identity)
+                session = self.create_session(db, user_id)
+        except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            self.send_redirect("/?auth_error=google_failed", (clear_cookie,))
+            return
+        self.send_redirect(
+            "/?auth=success",
+            (self.session_cookie(session), clear_cookie),
+        )
+
+    @staticmethod
+    def fetch_google_identity(code):
+        token_request = Request(
+            "https://oauth2.googleapis.com/token",
+            data=urlencode(
+                {
+                    "code": code,
+                    "client_id": GOOGLE_CLIENT_ID,
+                    "client_secret": GOOGLE_CLIENT_SECRET,
+                    "redirect_uri": GOOGLE_REDIRECT_URI,
+                    "grant_type": "authorization_code",
+                }
+            ).encode("ascii"),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        with urlopen(token_request, timeout=10) as response:
+            token_data = json.loads(response.read(65536))
+        if not isinstance(token_data, dict):
+            raise ValueError("Google returned an invalid token response.")
+        access_token = token_data.get("access_token")
+        if not isinstance(access_token, str) or not access_token:
+            raise ValueError("Google did not return an access token.")
+        profile_request = Request(
+            "https://openidconnect.googleapis.com/v1/userinfo",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        with urlopen(profile_request, timeout=10) as response:
+            profile = json.loads(response.read(65536))
+        if not isinstance(profile, dict):
+            raise ValueError("Google returned an invalid profile.")
+        return profile
+
+    @staticmethod
+    def get_or_create_google_user(db, identity):
+        subject = str(identity["sub"])
+        email = str(identity["email"]).strip().lower()
+        existing = db.execute(
+            "SELECT id FROM users WHERE google_sub = ?", (subject,)
+        ).fetchone()
+        if existing:
+            db.execute("UPDATE users SET email = ? WHERE id = ?", (email, existing["id"]))
+            return existing["id"]
+
+        base_name = str(identity.get("name") or email.partition("@")[0])
+        username_base = re.sub(r"[^\w.-]", "-", base_name, flags=re.UNICODE).strip(".-_")
+        username_base = (username_base or "creator")[:20]
+        salt = secrets.token_bytes(16)
+        password_hash = hashlib.pbkdf2_hmac(
+            "sha256", secrets.token_bytes(32), salt, PASSWORD_ROUNDS
+        )
+        for _ in range(5):
+            user_id = str(uuid.uuid4())
+            username = f"{username_base}-{secrets.token_hex(3)}"
+            try:
+                db.execute(
+                    """INSERT INTO users
+                       (id, username, password_hash, google_sub, email, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?)""",
+                    (
+                        user_id,
+                        username,
+                        f"{salt.hex()}:{password_hash.hex()}",
+                        subject,
+                        email,
+                        int(time.time()),
+                    ),
+                )
+                return user_id
+            except sqlite3.IntegrityError:
+                existing = db.execute(
+                    "SELECT id FROM users WHERE google_sub = ?", (subject,)
+                ).fetchone()
+                if existing:
+                    return existing["id"]
+        raise ValueError("Could not create a unique Google account.")
+
     def read_body(self, limit=1024 * 1024):
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -209,6 +385,15 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         params = parse_qs(parsed.query)
+        if path == "/auth/google/start":
+            self.google_auth_start()
+            return
+        if path == "/auth/google/callback":
+            self.google_auth_callback(params)
+            return
+        if path == "/api/auth/config":
+            self.send_json(200, {"google_auth_enabled": GOOGLE_AUTH_ENABLED})
+            return
         with connect() as db:
             user = self.current_user(db)
             if path == "/api/me":
@@ -460,7 +645,11 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def session_cookie(token):
-        return f"kahaani_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={SESSION_AGE}"
+        secure = " Secure;" if GOOGLE_REDIRECT_URI.startswith("https://") else ""
+        return (
+            f"kahaani_session={token}; HttpOnly; SameSite=Lax; Path=/;"
+            f" Max-Age={SESSION_AGE};{secure}"
+        )
 
     def logout(self):
         with connect() as db:
